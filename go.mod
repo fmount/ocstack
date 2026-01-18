@@ -7,6 +7,7 @@ toolchain go1.24.2
 require (
 	github.com/fmount/ocstack/mcp v0.0.0-00010101000000-000000000000
 	github.com/ollama/ollama v0.6.8
+	golang.org/x/term v0.30.0
 	google.golang.org/genai v1.40.0
 )
 

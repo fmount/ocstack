@@ -40,7 +40,8 @@ try:
     logger.info(f"OpenStack tools initialized with default namespace: {DEFAULT_NAMESPACE}")
 except Exception as e:
     logger.error(f"Failed to initialize OpenStack tools: {e}")
-    openstack_tools = None
+    logger.error("Server cannot start without proper OpenStack configuration")
+    exit(1)
 
 
 class MCPServer:

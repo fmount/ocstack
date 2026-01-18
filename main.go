@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,7 +16,7 @@ import (
 )
 
 const (
-	DEBUG = true // switch to true to print additional information
+	DEBUG = false // switch to true to print additional information
 )
 
 // handleConfirmation handles user confirmation for pending actions
@@ -247,29 +246,36 @@ func main() {
 
 	// Create a new session for the current execution before entering the
 	// loop
-	s, _ := llm.NewSession(
-		llm.QWEN,
+	s, err := llm.NewSession(
+		llm.GEMINI,
 		profile,
 		h,
 		b,
 		DEBUG,
 		config,
 	)
+	if err != nil {
+		panic(err)
+	}
 
 	// pass the loaded profile
 	ocstack.TermHeader("default")
 
+	// Initialize command history
+	history := ocstack.NewHistory()
+
 	for {
-		fmt.Printf("Q :> ")
-		// Read input
-		reader := bufio.NewReader(os.Stdin)
-		input, err := reader.ReadString('\n')
+		// Print prompt before reading input
+		ocstack.PrintPrompt()
+		
+		// Read input with history support
+		input, err := ocstack.ReadInputWithHistory(history)
 		if err != nil {
 			log.Fatal(err)
 		}
 
 		// no input provided, go back to the beginning
-		if len(strings.TrimSuffix(input, "\n")) == 0 {
+		if len(strings.TrimSpace(input)) == 0 {
 			continue
 		}
 
@@ -290,7 +296,7 @@ func main() {
 		// propagate the request to the LLM
 		err = client.GenerateChat(
 			ctx,
-			input,
+			strings.TrimSpace(input),
 			s,
 		)
 		if s.Debug {

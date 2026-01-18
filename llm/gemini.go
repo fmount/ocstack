@@ -37,7 +37,7 @@ func (c *GeminiProvider) GenerateChat(
 	var tools []*genai.Tool
 	if len(s.Tools) > 0 && !s.ProcessingCollective {
 		funcDeclarations, err := c.ConvertToGeminiFunctions(s.Tools)
-		if err == nil {
+		if err == nil && len(funcDeclarations) > 0 {
 			tools = []*genai.Tool{{FunctionDeclarations: funcDeclarations}}
 		}
 	}
@@ -102,14 +102,17 @@ func (c *GeminiProvider) GenerateChat(
 			var hadFunctionCalls bool
 			var functionCalls []*genai.FunctionCall
 			
-			fmt.Printf("A :> ")
-			
 			// Process all parts of the response
 			for _, part := range candidate.Content.Parts {
 				
 				if part.Text != "" {
 					result := part.Text
-					fmt.Printf("%s", result)
+					// Print A :> prefix only for the first text part
+					if lastLLMResponse == "" {
+						fmt.Printf("A :> %s", result)
+					} else {
+						fmt.Printf("%s", result)
+					}
 					lastLLMResponse += result
 				}
 				

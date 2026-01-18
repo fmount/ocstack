@@ -6,6 +6,8 @@ Implements the same tools as the ocstack Go project
 import subprocess
 import os
 import json
+import shlex
+import logging
 from typing import Dict, Any, Optional, List
 
 
@@ -19,11 +21,13 @@ class OpenStackTools:
     def _run_oc_command(self, command: str, namespace: Optional[str] = None) -> Dict[str, Any]:
         """Execute oc command and return result"""
         ns = namespace or self.default_namespace
-        cmd = f"oc -n {ns} {command}"
+        
+        # Build command with namespace flag in the correct position (after the subcommand)
+        cmd = f"oc {command} -n {ns}"
         
         try:
             result = subprocess.run(
-                cmd.split(),
+                shlex.split(cmd),
                 capture_output=True,
                 text=True,
                 timeout=30
@@ -61,11 +65,32 @@ class OpenStackTools:
         result = self._run_oc_command(command)
         return f"out: {result['stdout']}\nerr: {result['stderr']}\nexit: {result['exitcode']}"
     
+    def get_oscp(self, arguments: Dict[str, Any]) -> str:
+        """Get OpenStack control plane name(s) in the namespace"""
+        namespace = arguments.get("namespace", self.default_namespace)
+        result = self._run_oc_command("get oscp -o custom-columns=NAME:.metadata.name --no-headers", namespace)
+        
+        if result['exitcode'] == 0:
+            names = result['stdout'].strip().split('\n')
+            names = [name.strip() for name in names if name.strip()]
+            if names:
+                return f"OpenStack control plane(s) found: {', '.join(names)}"
+            else:
+                return "No OpenStack control planes found in the namespace"
+        else:
+            return f"Error retrieving control planes: {result['stderr']}"
+
     def get_openstack_control_plane(self, arguments: Dict[str, Any]) -> str:
         """Get OpenStack control plane information"""
         namespace = arguments.get("namespace", self.default_namespace)
-        result = self._run_oc_command("get oscp", namespace)
-        return f"out: {result['stdout']}\nerr: {result['stderr']}"
+        # Try different possible resource names for OpenStack control plane
+        for resource_type in ["openstackcontrolplane", "oscp", "openstackcontrolplanes"]:
+            result = self._run_oc_command(f"get {resource_type}", namespace)
+            if result['exitcode'] == 0:
+                return f"out: {result['stdout']}\nerr: {result['stderr']}"
+        
+        # If all fail, return the last error
+        return f"Error: Unable to find OpenStack control plane resource. Last error: {result['stderr']}"
     
     def check_openstack_svc(self, arguments: Dict[str, Any]) -> str:
         """Check OpenStack service status"""
@@ -122,29 +147,50 @@ class OpenStackTools:
         namespace = arguments.get("namespace", self.default_namespace)
         target_version = arguments.get("targetVersion", "")
         openstack_version = arguments.get("openstackVersion", "")
+        control_plane_name = arguments.get("controlPlaneName", "")
         
         if not target_version:
             return "Error: targetVersion is required"
         
         if not openstack_version:
             return "Error: openstackVersion is required"
+            
+        # If controlPlaneName is not provided, auto-discover it using get_oscp
+        if not control_plane_name:
+            oscp_result = self.get_oscp({"namespace": namespace})
+            
+            if oscp_result.startswith("Error"):
+                return f"Error: Unable to discover control plane name. {oscp_result}"
+            elif oscp_result == "No OpenStack control planes found in the namespace":
+                return "Error: No OpenStack control planes found in the namespace"
+            else:
+                # Extract names from "OpenStack control plane(s) found: name1, name2"
+                if "found: " in oscp_result:
+                    names_str = oscp_result.split("found: ")[1]
+                    names = [name.strip() for name in names_str.split(",")]
+                    
+                    if len(names) > 1:
+                        return f"Error: Multiple control planes found ({', '.join(names)}). Please specify controlPlaneName parameter"
+                    else:
+                        control_plane_name = names[0]
+                        logger = logging.getLogger(__name__)
+                        logger.info(f"Auto-discovered control plane: {control_plane_name}")
+                else:
+                    return f"Error: Unexpected response from get_oscp: {oscp_result}"
         
-        # Build the patch JSON
-        patch_data = {
-            "spec": {
-                "openstackVersion": openstack_version,
-                "targetVersion": target_version
-            }
-        }
-        
+        # Build JSON Patch format for replacing targetVersion
+        patch_data = [{"op": "replace", "path": "/spec/targetVersion", "value": target_version}]
         patch_json = json.dumps(patch_data)
         
-        # Execute oc patch command
-        patch_command = f'patch openstackcontrolplane --type=merge --patch=\'{patch_json}\''
+        # Execute oc patch command for openstackversions resource
+        # Use shlex.quote to properly escape the JSON for shell
+        import shlex
+        patch_command = f'patch openstackversions {control_plane_name} --type=json -p={shlex.quote(patch_json)}'
+        
         result = self._run_oc_command(patch_command, namespace)
         
         if result['exitcode'] == 0:
-            return f"Successfully triggered minor update to version {target_version} in namespace {namespace}. Output: {result['stdout']}"
+            return f"Successfully triggered minor update to version {target_version} for {openstack_version} in namespace {namespace}. Output: {result['stdout']}"
         else:
             return f"Error triggering update: {result['stderr']}"
     
@@ -253,6 +299,20 @@ class OpenStackTools:
                     "required": []
                 }
             },
+            "get_oscp": {
+                "name": "get_oscp",
+                "description": "Get OpenStack control plane name(s) in the specified namespace",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "namespace": {
+                            "type": "string",
+                            "description": "The OpenStack namespace (optional)"
+                        }
+                    },
+                    "required": []
+                }
+            },
             "trigger_minor_update": {
                 "name": "trigger_minor_update",
                 "description": "Runs the openshift client (oc) to patch the control plane and trigger the openstack control plane minor update",
@@ -270,6 +330,10 @@ class OpenStackTools:
                         "openstackVersion": {
                             "type": "string",
                             "description": "The name of the openstackVersion CR to patch"
+                        },
+                        "controlPlaneName": {
+                            "type": "string",
+                            "description": "The name of the openstackcontrolplane resource (optional - will auto-discover if not provided)"
                         }
                     },
                     "required": ["namespace", "targetVersion", "openstackVersion"]
@@ -282,7 +346,7 @@ class OpenStackTools:
         """Get all available tools"""
         tool_names = [
             "hello", "oc", "get_openstack_control_plane", "check_openstack_svc",
-            "get_deployed_version", "get_available_version", "needs_minor_update", "trigger_minor_update"
+            "get_deployed_version", "get_available_version", "needs_minor_update", "get_oscp", "trigger_minor_update"
         ]
         return [self.get_tool_definition(name) for name in tool_names]
     
