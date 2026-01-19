@@ -173,12 +173,28 @@ func (h *History) SetCurrent(input string) {
 }
 
 // drawLine clears and redraws the current line with proper cursor positioning
-func drawLine(line string, cursor int) {
-	
+func drawLine(line string, cursor int, prevLineLen int) {
 	prompt := "Q :> "
 	
-	// Simple clear and redraw
-	fmt.Print("\r\033[K")  // Return to start and clear to end of line
+	// Get terminal width to calculate how many lines we need to clear
+	termWidth := 80 // Default fallback
+	if width, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && width > 0 {
+		termWidth = width
+	}
+	
+	// Calculate how many lines the previous content used
+	prevTotalLen := len(prompt) + prevLineLen
+	linesToClear := (prevTotalLen-1)/termWidth + 1
+	
+	// Move cursor up and clear each line that the previous content used
+	if linesToClear > 1 {
+		fmt.Printf("\033[%dA", linesToClear-1) // Move up (linesToClear-1) lines
+	}
+	
+	// Clear from cursor down to ensure we clear all previous content
+	fmt.Print("\r\033[J") // Clear from cursor to end of screen
+	
+	// Now print the prompt and content
 	fmt.Print(prompt)
 	
 	if line != "" {
@@ -289,6 +305,7 @@ func ReadInputWithHistory(history *History) (string, error) {
 	cursor := 0
 	h_index := len(history.commands)
 	var line string = ""
+	var prevLineLen int = 0
 	
 	for {
 		buf := make([]byte, 1)
@@ -312,7 +329,8 @@ func ReadInputWithHistory(history *History) (string, error) {
 				curLine = append(curLine[:cursor-1], curLine[cursor:]...)
 				cursor--
 				line = string(curLine)
-				drawLine(line, cursor)
+				drawLine(line, cursor, prevLineLen)
+				prevLineLen = len(line)
 				continue
 			}
 		}
@@ -327,7 +345,8 @@ func ReadInputWithHistory(history *History) (string, error) {
 			if buf[0] == 91 { // '['
 				// This is an arrow key sequence
 				line, h_index, cursor, _ = handleKeys(history, h_index, cursor, line)
-				drawLine(line, cursor)
+				drawLine(line, cursor, prevLineLen)
+				prevLineLen = len(line)
 				continue
 			}
 		}
@@ -347,7 +366,8 @@ func ReadInputWithHistory(history *History) (string, error) {
 				line = string(newRunes)
 			}
 			cursor++
-			drawLine(line, cursor)
+			drawLine(line, cursor, prevLineLen)
+			prevLineLen = len(line)
 			continue
 		}
 		
