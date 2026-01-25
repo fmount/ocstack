@@ -276,17 +276,24 @@ python server.py
 
 The MCP server provides these OpenStack management tools:
 
-| Tool | Description | Parameters |
-|------|-------------|------------|
-| `hello` | Test function | `name` (string) |
-| `oc` | Run OpenShift CLI commands | `command` (string) |
-| `get_openstack_control_plane` | Get control plane status | `namespace` (optional) |
-| `check_openstack_svc` | Check service status | `service` (required), `namespace` (optional) |
-| `needs_minor_update` | Check if update needed | `namespace` (optional) |
-| `get_deployed_version` | Get current version | `namespace` (optional) |
-| `get_available_version` | Get available version | `namespace` (optional) |
+| Tool Name | Description | Parameters |
+|-----------|-------------|------------|
+| `hello` | Simple test function for server connectivity | `name` (optional) - Name to greet |
+| `oc` | Execute OpenShift client commands directly | `command` (required) - OpenShift command to execute |
+| `get_openstack_control_plane` | Get detailed OpenStack control plane resource information | `namespace` (optional) - Target namespace |
+| `check_openstack_svc` | Check status of specific OpenStack services | `service` (required), `namespace` (optional) |
+| `get_deployed_version` | Get currently deployed OpenStack version | `namespace` (optional) - Target namespace |
+| `get_available_version` | Get available OpenStack version for updates | `namespace` (optional) - Target namespace |
+| `needs_minor_update` | Compare versions and check if minor update is available | `namespace` (optional) - Target namespace |
+| `get_oscp` | Get OpenStack control plane names in namespace | `namespace` (optional) - Target namespace |
+| `trigger_minor_update` | Trigger OpenStack control plane minor update via JSON patch | `namespace` (required), `targetVersion` (required), `openstackVersion` (required), `controlPlaneName` (optional - auto-discovered) |
 
-**Note**: The local tools include one additional tool (`trigger_minor_update`) that's only available locally.
+#### Key Features
+
+- **Auto-discovery**: `trigger_minor_update` can automatically discover control plane names using `get_oscp`
+- **Version Management**: Complete workflow from checking versions (`get_deployed_version`, `get_available_version`) to determining update needs (`needs_minor_update`) and triggering updates
+- **Resource Discovery**: `get_oscp` lists available control planes, while `get_openstack_control_plane` provides detailed resource information
+- **Direct CLI Access**: `oc` tool provides unrestricted access to OpenShift client for advanced operations
 
 ### MCP Commands
 

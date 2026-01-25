@@ -11,13 +11,36 @@ A standalone HTTP-based Model Context Protocol (MCP) server that exposes OpenSta
 
 ## Tools Exposed
 
-1. `hello` - Simple test function
-2. `oc` - Run OpenShift client commands
-3. `get_openstack_control_plane` - Get OpenStack control plane information
-4. `check_openstack_svc` - Check OpenStack service status
-5. `needs_minor_update` - Check if minor updates are needed
-6. `get_deployed_version` - Get currently deployed OpenStack version
-7. `get_available_version` - Get available OpenStack version
+| Tool Name | Description | Parameters |
+|-----------|-------------|------------|
+| `hello` | Simple test function for server connectivity | `name` (optional) - Name to greet |
+| `oc` | Execute OpenShift client commands directly | `command` (required) - OpenShift command to execute |
+| `get_openstack_control_plane` | Get detailed OpenStack control plane resource information | `namespace` (optional) - Target namespace |
+| `check_openstack_svc` | Check status of specific OpenStack services | `service` (required), `namespace` (optional) |
+| `get_deployed_version` | Get currently deployed OpenStack version | `namespace` (optional) - Target namespace |
+| `get_available_version` | Get available OpenStack version for updates | `namespace` (optional) - Target namespace |
+| `needs_minor_update` | Compare versions and check if minor update is available | `namespace` (optional) - Target namespace |
+| `get_oscp` | Get OpenStack control plane names in namespace | `namespace` (optional) - Target namespace |
+| `trigger_minor_update` | Trigger OpenStack control plane minor update via JSON patch | `namespace` (required), `targetVersion` (required), `openstackVersion` (required), `controlPlaneName` (optional - auto-discovered) |
+
+### Tool Details
+
+#### Core OpenStack Operations
+- **`get_deployed_version`**: Returns the currently deployed OpenStack version from the `openstackversion` custom resource
+- **`get_available_version`**: Returns the available OpenStack version for updates from the `openstackversion` custom resource  
+- **`needs_minor_update`**: Compares deployed vs available versions and determines if a minor update is possible
+- **`trigger_minor_update`**: Patches the `openstackversions` resource to trigger a minor update to the specified target version
+
+#### Resource Discovery
+- **`get_oscp`**: Lists OpenStack control plane names using `oc get oscp`, useful for identifying resources before operations
+- **`get_openstack_control_plane`**: Provides detailed information about control plane resources, trying multiple resource types
+
+#### Service Management  
+- **`check_openstack_svc`**: Checks the status of specific OpenStack services within the control plane
+- **`oc`**: Direct access to OpenShift client for custom operations not covered by other tools
+
+#### Testing
+- **`hello`**: Simple connectivity test to verify MCP server communication
 
 ## Installation
 
